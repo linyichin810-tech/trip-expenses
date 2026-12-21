@@ -46,6 +46,7 @@ input,select{font-size:16px;min-height:42px}button{min-height:40px}body{-webkit-
 <div><label>匯率（1 KRW = ? NTD）</label><input id="rate" type="number" step="0.0001" inputmode="decimal"></div>
 <div><label>成員 1</label><input id="n0"></div>
 <div><label>成員 2</label><input id="n1"></div>
+<div><label>房間代碼（旅伴需相同）</label><input id="room" autocapitalize="off" autocomplete="off" placeholder="至少 6 字元"></div>
 </div>
 </div>
 
@@ -84,11 +85,23 @@ input,select{font-size:16px;min-height:42px}button{min-height:40px}body{-webkit-
 <div id="list"></div>
 <p class="note" id="empty">還沒有任何花費</p>
 </div>
-<div class="card"><h2>匯出</h2><button class="p" id="exp">匯出 Excel (.xlsx)</button> <span class="note" id="expN"></span><p class="note">包含明細、結算、類別統計三個工作表</p></div>
+<div class="card"><h2>匯出</h2><button class="p" id="exp">匯出 Excel (.xlsx)</button> <button id="shr">分享／寄送 Excel</button> <span class="note" id="expN"></span><p class="note">包含明細、結算、類別統計三個工作表。「分享／寄送」會跳出手機分享選單，選 Mail、LINE 等 App 即可直接帶附件</p></div>
 </main>
 <button id="fab" aria-label="新增">＋</button>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
+// ===== 請把 Firebase 網頁應用程式的設定貼在這裡（取代 YOUR_ 開頭的值）=====
+const FIREBASE_CONFIG={
+  apiKey:"YOUR_API_KEY",
+  authDomain:"YOUR_PROJECT_ID.firebaseapp.com",
+  projectId:"YOUR_PROJECT_ID",
+  storageBucket:"YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId:"YOUR_SENDER_ID",
+  appId:"YOUR_APP_ID"
+};
+// ====================================================================
 const CATS=['機票','交通','住宿','門票','餐飲','雜支','伴手禮','代購','購物'];
 let lastDate='',local=false;
 function persist(){if(!local)return;try{localStorage.setItem('ledgerData',JSON.stringify({items,S}))}catch(e){}}
@@ -232,7 +245,7 @@ function render(){
 }
 
 function shareOf(e){const v=ntd(e),s=[0,0];(e.split||[]).forEach(i=>{s[i]=e.custom?(e.cur==='KRW'?e.custom[i]*S.rate:e.custom[i]):v/e.split.length});return s}
-async function exportXlsx(){
+async function exportXlsx(share){
   const N=S.names,X=window.XLSX,out=$('expN');
   if(!X){out.textContent='匯出元件載入失敗，請重新整理';return}
   const rows=[...items].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
@@ -247,6 +260,13 @@ async function exportXlsx(){
   const wb=X.utils.book_new();
   [['明細',det,[12,10,8,22,6,12,12,8,10,14,14]],['結算',sum,[20,12,12]],['類別統計',cs,[14,12,12]]].forEach(([n,a,w])=>{const ws=X.utils.aoa_to_sheet(a);ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,n)});
   const buf=X.write(wb,{bookType:'xlsx',type:'array'}),fn='旅行記帳_'+today()+'.xlsx';
+  if(share){
+    try{
+      const f=new File([buf],fn,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'旅行記帳',text:'旅行記帳 Excel'});out.textContent='已開啟分享選單';return}
+    }catch(e3){if(e3&&e3.name==='AbortError'){out.textContent='';return}}
+    out.textContent='此瀏覽器無法直接分享，改為下載檔案，再自行附到郵件';
+  }
   try{
     if(typeof claude==='undefined'){const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=u;a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);out.textContent='已匯出 '+fn;return}
     const dl=await claude.use('downloads');
@@ -258,17 +278,30 @@ async function exportXlsx(){
     }else out.textContent='未儲存';
   }
 }
-$('exp').onclick=exportXlsx;
+$('exp').onclick=()=>exportXlsx(false);$('shr').onclick=()=>exportXlsx(true);
 $('fab').onclick=()=>{if(editing)reset();$('ft').scrollIntoView({behavior:'smooth'});setTimeout(()=>$('name').focus(),400)};
+let FB_MSG='';
+function initFirebase(){
+  let room='';try{room=(localStorage.getItem('ledgerRoom')||'').replace(/[\/\s]/g,'')}catch(e){}
+  $('room').value=room;
+  try{
+    if(!window.firebase||String(FIREBASE_CONFIG.apiKey).startsWith('YOUR')){FB_MSG='尚未設定 Firebase，目前為本機模式';return null}
+    if(room.length<6){FB_MSG='請在上方輸入房間代碼（至少 6 字元）才會同步';return null}
+    if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+    const fs=firebase.firestore(),base='rooms/'+room+'/';
+    return {collection:n=>fs.collection(base+n),doc:p=>fs.doc(base+p)};
+  }catch(e){FB_MSG='Firebase 連線失敗';return null}
+}
+$('room').addEventListener('change',()=>{try{localStorage.setItem('ledgerRoom',$('room').value.trim())}catch(e){}location.reload()});
 buildForm();syncSettings();reset();render();
 (async()=>{
-  try{db=await claude.use('db')}catch(e){db=null}
-  if(!db){local=true;try{const d=JSON.parse(localStorage.getItem('ledgerData')||'null');if(d){items=d.items||[];S={...S,...d.S}}}catch(e){}$('st').textContent='本機模式（資料存在此瀏覽器）';syncSettings();render();return}
+  db=initFirebase();
+  if(!db){local=true;try{const d=JSON.parse(localStorage.getItem('ledgerData')||'null');if(d){items=d.items||[];S={...S,...d.S}}}catch(e){}$('st').textContent=FB_MSG||'本機模式（資料存在此瀏覽器）';syncSettings();render();return}
   $('st').textContent='已同步';
   let first=true;
   db.collection('expenses').onSnapshot(q=>{
     items=q.docs.map(d=>({id:d.id,...d.data()}));render();$('st').textContent='● 即時同步 '+new Date().toTimeString().slice(0,5);
-  },()=>{$('st').textContent='同步中斷'});
+  },()=>{$('st').textContent='同步中斷（請檢查 Firestore 規則與房間代碼）'});
   db.doc('settings/trip').onSnapshot(s=>{
     if(s.exists){const d=s.data();S={rate:d.rate||S.rate,names:d.names||S.names};syncSettings();render()}
   },()=>{});
