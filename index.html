@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>旅行共同記帳</title>
+<meta name="claude:search" content="兩人出國旅行共同記帳網頁。可記錄每筆花費、外幣換算、選擇付款人與分攤對象，自動算出各自應付、已付與誰該付錢給誰，並依類別統計。類似 Splitwise 或旅行分帳表單。手機可用，多人即時同步，可匯出 Excel。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d2433;--mute:#6b7280;--line:#e5e1d8;--a:#2b4c8c;--b:#a94a7a;--ok:#2f7d4f;--bad:#c0392b;--hl:#fff3d6;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171d;--card:#1e222b;--ink:#e8eaee;--mute:#9aa1ad;--line:#2f3541;--a:#7ea2e6;--b:#e58fba;--ok:#5fc287;--bad:#ef7b6e;--hl:#3a3220}}
+:root[data-theme="dark"]{--bg:#14171d;--card:#1e222b;--ink:#e8eaee;--mute:#9aa1ad;--line:#2f3541;--a:#7ea2e6;--b:#e58fba;--ok:#5fc287;--bad:#ef7b6e;--hl:#3a3220}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:15px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 120px;min-width:0}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:2px}
+input,select,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+button{cursor:pointer;width:auto}button.p{background:var(--a);color:#fff;border-color:var(--a)}
+.chk{display:flex;gap:12px;align-items:center;padding:8px 0}.chk label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--ink);margin:0}.chk input{width:auto}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{border-radius:10px;padding:10px;border:1px solid var(--line)}
+.box b{font-size:17px}.n0{color:var(--a)}.n1{color:var(--b)}
+.settle{background:var(--hl);border-radius:10px;padding:10px 12px;margin-top:10px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+.day{background:var(--hl);padding:4px 10px;border-radius:8px;font-size:13px;font-weight:600;margin:12px 0 6px}
+.it{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.it .m{flex:1;min-width:0}.it .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it .s{font-size:12px;color:var(--mute)}
+.it .v{text-align:right;white-space:nowrap}.tag{font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 5px}
+.del{padding:2px 8px;color:var(--bad)}
+.note{font-size:12px;color:var(--mute)}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+details summary{cursor:pointer;color:var(--mute);font-size:13px}
+input,select{font-size:16px;min-height:42px}button{min-height:40px}body{-webkit-text-size-adjust:100%}main{padding-bottom:84px}
+@media(max-width:520px){main{padding:10px 10px 84px}.row>*{flex:1 1 45%}.sum{gap:8px}.del{min-height:36px;min-width:36px}}
+#fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:52px;height:52px;min-height:0;border-radius:50%;background:var(--a);color:#fff;border:0;font-size:26px;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:0}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>🧾 旅行共同記帳</h1><span class="note" id="st">連線中…</span></div>
+
+<div class="card">
+<div class="row">
+<div><label>匯率（1 KRW = ? NTD）</label><input id="rate" type="number" step="0.0001" inputmode="decimal"></div>
+<div><label>成員 1</label><input id="n0"></div>
+<div><label>成員 2</label><input id="n1"></div>
+</div>
+</div>
+
+<div class="card">
+<h2 id="ft">新增花費</h2>
+<div class="row">
+<div><label>日期</label><input id="date" type="date"></div>
+<div><label>名稱</label><input id="name" placeholder="例：老宅邸 定金"></div>
+</div>
+<div class="row" style="margin-top:8px">
+<div><label>金額</label><input id="amt" type="number" inputmode="decimal"></div>
+<div><label>幣別</label><select id="cur"><option>NTD</option><option>KRW</option></select></div>
+<div><label>類別</label><select id="cat"></select></div>
+<div><label>付款方式</label><select id="met"><option>信用卡</option><option>現金</option><option>其他</option></select></div>
+</div>
+<div class="row" style="margin-top:8px">
+<div><label>付款人</label><select id="payer"></select></div>
+<div><label>分攤方式</label><select id="mode"><option value="self">自付</option><option value="eq">平分</option><option value="cu">自訂</option></select></div>
+</div>
+<div id="cu" class="row" style="margin-top:8px;display:none"></div>
+<p class="note" id="cuNote"></p>
+<div class="row" style="margin-top:8px;justify-content:flex-end"><button id="cancel" style="display:none">取消編輯</button><button class="p" id="save">新增</button></div>
+</div>
+
+<div class="card">
+<h2>結算</h2>
+<div class="sum" id="sum"></div>
+<div class="settle" id="settle"></div>
+<h2 style="margin-top:16px">各類別分攤（NTD）</h2>
+<div style="overflow-x:auto"><table id="cats"></table></div>
+<p class="note" id="nocat"></p>
+</div>
+
+<div class="card">
+<h2>明細 <span class="note">（點一筆可編輯）</span></h2>
+<div id="list"></div>
+<p class="note" id="empty">還沒有任何花費</p>
+</div>
+<div class="card"><h2>匯出</h2><button class="p" id="exp">匯出 Excel (.xlsx)</button> <span class="note" id="expN"></span><p class="note">包含明細、結算、類別統計三個工作表</p></div>
+</main>
+<button id="fab" aria-label="新增">＋</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const CATS=['機票','交通','住宿','門票','餐飲','雜支','伴手禮','代購','購物'];
+let lastDate='',local=false;
+function persist(){if(!local)return;try{localStorage.setItem('ledgerData',JSON.stringify({items,S}))}catch(e){}}
+let S={rate:0.023,names:['瑾','馥']},items=[],editing=null,db=null,delArm=null;
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const ntd=e=>e.cur==='KRW'?e.amt*S.rate:e.amt;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+function buildForm(){
+  $('cat').innerHTML=CATS.map(c=>'<option>'+c+'</option>').join('');
+  $('payer').innerHTML=S.names.map((n,i)=>'<option value="'+i+'"></option>').join('');
+  [...$('payer').options].forEach((o,i)=>o.textContent=S.names[i]);
+  buildCu();
+}
+function buildCu(){
+  const box=$('cu');const was=[...box.querySelectorAll('input')].map(x=>x.value);box.innerHTML='';
+  S.names.forEach((n,i)=>{const d=document.createElement('div');const l=document.createElement('label');l.textContent=n+' 分攤金額';const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.dataset.i=i;x.value=was[i]||'';x.oninput=cuNote;d.append(l,x);box.append(d)});
+}
+const r2=n=>Math.round(n*100)/100;
+function cuNote(){
+  const amt=parseFloat($('amt').value)||0;
+  const sum=[...$('cu').querySelectorAll('input')].reduce((a,x)=>a+(parseFloat(x.value)||0),0);
+  const diff=r2(amt-sum),n=$('cuNote'),m=$('mode').value;
+  if(m!=='cu'){n.style.color='var(--mute)';n.textContent=!(amt>0)?'':m==='self'?S.names[+$('payer').value]+' 全額負擔 '+r2(amt)+' '+$('cur').value:'每人 '+r2(amt/2)+' '+$('cur').value;return}
+  if(Math.abs(diff)<0.005){n.textContent='合計吻合 ✓';n.style.color='var(--ok)'}
+  else{n.textContent='已分配 '+r2(sum)+'，'+(diff>0?'尚差 ':'超出 ')+Math.abs(diff)+' '+$('cur').value;n.style.color='var(--bad)'}
+}
+function setMode(){
+  const c=$('mode').value==='cu';
+  $('cu').style.display=c?'':'none';
+  if(c){const xs=[...$('cu').querySelectorAll('input')];const a=parseFloat($('amt').value)||0;if(a>0&&xs.every(x=>!x.value))xs.forEach(x=>x.value=r2(a/xs.length))}
+  cuNote();
+}
+$('mode').onchange=setMode;
+let P={cur:'NTD',cat:'',met:'信用卡',payer:'0',mode:'eq'};
+try{Object.assign(P,JSON.parse(localStorage.getItem('ledgerPrefs')||'{}'))}catch(e){}
+const PK=['cur','cat','met','payer','mode'];
+function applyP(){PK.forEach(k=>{if(P[k])$(k).value=P[k]})}
+PK.forEach(k=>$(k).addEventListener('change',()=>{if(editing)return;P[k]=$(k).value;try{localStorage.setItem('ledgerPrefs',JSON.stringify(P))}catch(e){}}));$('amt').addEventListener('input',cuNote);$('cur').addEventListener('change',cuNote);$('payer').addEventListener('change',cuNote);
+function syncSettings(){
+  if(document.activeElement!==$('rate'))$('rate').value=S.rate;
+  [0,1].forEach(i=>{if(document.activeElement!==$('n'+i))$('n'+i).value=S.names[i]});
+  const was=$('payer').value,wc=$('cat').value;buildForm();if(was)$('payer').value=was;if(wc)$('cat').value=wc;
+}
+function saveSettings(){
+  const r=parseFloat($('rate').value);if(r>0)S.rate=r;
+  S.names=[$('n0').value.trim()||'成員1',$('n1').value.trim()||'成員2'];
+  if(db)db.doc('settings/trip').set({rate:S.rate,names:S.names}).catch(()=>{});
+  syncSettings();render();persist();
+}
+['rate','n0','n1'].forEach(id=>$(id).addEventListener('change',saveSettings));
+
+function reset(){
+  editing=null;$('date').value=lastDate||today();$('name').value='';$('amt').value='';
+  $('ft').textContent='新增花費';$('save').textContent='新增';$('cancel').style.display='none';
+  applyP();$('cu').querySelectorAll('input').forEach(x=>x.value='');setMode();
+}
+function edit(e){
+  editing=e.id;$('date').value=e.date;$('name').value=e.name;$('amt').value=e.amt;$('cur').value=e.cur;
+  $('cat').value=e.cat;$('met').value=e.met;$('payer').value=e.payer;
+  const sp=e.split||[];let cu=e.custom;
+  if(!cu&&sp.length===1&&sp[0]!==e.payer){cu=[0,0];cu[sp[0]]=e.amt}
+  $('mode').value=cu?'cu':(sp.length===1?'self':'eq');
+  $('cu').querySelectorAll('input').forEach(x=>x.value=cu?cu[+x.dataset.i]:'');setMode();
+  $('ft').textContent='編輯花費';$('save').textContent='儲存';$('cancel').style.display='';
+  $('ft').scrollIntoView({behavior:'smooth'});
+}
+$('cancel').onclick=reset;
+$('save').onclick=()=>{
+  const amt=parseFloat($('amt').value);
+  if(!(amt>0)){$('amt').focus();return}
+  let custom=null,split;
+  if($('mode').value==='cu'){
+    const v=[...$('cu').querySelectorAll('input')].map(x=>Math.max(0,parseFloat(x.value)||0));
+    if(Math.abs(v.reduce((a,b)=>a+b,0)-amt)>0.005){$('cuNote').scrollIntoView({block:'center'});return}
+    custom=v;split=v.map((x,i)=>i).filter(i=>v[i]>0);
+  }else if($('mode').value==='self'){split=[+$('payer').value]}
+  else{split=[0,1]}
+  const id=editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const old=items.find(x=>x.id===id);
+  const e={date:$('date').value||today(),name:$('name').value.trim()||$('cat').value,amt,cur:$('cur').value,cat:$('cat').value,met:$('met').value,payer:+$('payer').value,split,...(custom?{custom}:{}),ts:old?old.ts:Date.now()};
+  if(!editing)lastDate=e.date;put(id,e);reset();
+};
+function put(id,e){
+  const i=items.findIndex(x=>x.id===id);const o={...e,id};
+  if(i>=0)items[i]=o;else items.push(o);
+  render();persist();
+  if(db)db.doc('expenses/'+id).set(e).catch(()=>{$('st').textContent='儲存失敗'});
+}
+function del(id){
+  items=items.filter(x=>x.id!==id);render();persist();
+  if(db)db.doc('expenses/'+id).delete().catch(()=>{});
+}
+
+function render(){
+  const owed=[0,0],paid=[0,0],cat={};CATS.forEach(c=>cat[c]=[0,0]);
+  items.forEach(e=>{
+    const v=ntd(e);paid[e.payer]+=v;
+    (e.split||[]).forEach(i=>{const sh=e.custom?(e.cur==='KRW'?e.custom[i]*S.rate:e.custom[i]):v/e.split.length;owed[i]+=sh;(cat[e.cat]||(cat[e.cat]=[0,0]))[i]+=sh});
+  });
+  const bal=[paid[0]-owed[0],paid[1]-owed[1]];
+  $('sum').innerHTML='';
+  [0,1].forEach(i=>{
+    const d=document.createElement('div');d.className='box n'+i;
+    d.innerHTML='<div></div><div class="note">應付 <b style="display:block"></b></div><div class="note">已付 <b style="display:block"></b></div><div class="note">應收/(應付) <b style="display:block"></b></div>';
+    const b=d.querySelectorAll('b');d.firstChild.textContent=S.names[i];d.firstChild.style.fontWeight=700;
+    b[0].textContent=fmt(owed[i]);b[1].textContent=fmt(paid[i]);
+    b[2].textContent=Math.round(bal[i])>=0?fmt(bal[i]):'('+fmt(-bal[i])+')';
+    b[2].style.color=bal[i]>=0.5?'var(--ok)':bal[i]<=-0.5?'var(--bad)':'inherit';
+    $('sum').append(d);
+  });
+  const s=$('settle');
+  if(Math.abs(bal[0])<0.5)s.textContent=items.length?'已結清 🎉':'記下第一筆花費吧';
+  else{const a=bal[0]<0?0:1,b=1-a;s.textContent=S.names[b]+' 要付給 '+S.names[a]+' NTD '+fmt(Math.abs(bal[0]))}
+  const t=$('cats');t.innerHTML='<tr><th>類別</th><th></th><th></th></tr>';
+  t.rows[0].cells[1].textContent=S.names[0];t.rows[0].cells[2].textContent=S.names[1];
+  Object.keys(cat).forEach(c=>{const r=t.insertRow();r.insertCell().textContent=c;r.insertCell().textContent=fmt(cat[c][0]);r.insertCell().textContent=fmt(cat[c][1])});
+  const tot=t.insertRow();tot.style.fontWeight='700';tot.insertCell().textContent='合計';tot.insertCell().textContent=fmt(owed[0]);tot.insertCell().textContent=fmt(owed[1]);
+  const dg=cat['代購']||[0,0];
+  const x=t.insertRow();x.insertCell().textContent='扣除代購';x.insertCell().textContent=fmt(owed[0]-dg[0]);x.insertCell().textContent=fmt(owed[1]-dg[1]);
+  $('nocat').textContent='';
+  const L=$('list');L.innerHTML='';$('empty').style.display=items.length?'none':'';
+  const sorted=[...items].sort((a,b)=>(b.date.localeCompare(a.date))||(b.ts-a.ts));
+  let last='';
+  sorted.forEach(e=>{
+    if(e.date!==last){last=e.date;const d=document.createElement('div');d.className='day';d.textContent=e.date;L.append(d)}
+    const r=document.createElement('div');r.className='it';
+    const m=document.createElement('div');m.className='m';
+    const t1=document.createElement('div');t1.className='t';t1.textContent=e.name;
+    const s1=document.createElement('div');s1.className='s';
+    s1.textContent=e.cat+'・'+e.met+'・'+S.names[e.payer]+' 付・分攤 '+(e.custom?e.split.map(i=>S.names[i]+' '+fmt(e.custom[i])).join('、'):(e.split||[]).map(i=>S.names[i]).join('、'));
+    m.append(t1,s1);
+    const v=document.createElement('div');v.className='v';
+    v.textContent=e.cur==='KRW'?fmt(e.amt)+' KRW':'NT$ '+fmt(e.amt);
+    if(e.cur==='KRW'){const k=document.createElement('div');k.className='s';k.textContent='≈ NT$ '+fmt(ntd(e));v.append(k)}
+    const b=document.createElement('button');b.className='del';b.textContent=delArm===e.id?'確定刪除?':'✕';
+    b.onclick=ev=>{ev.stopPropagation();if(delArm===e.id){delArm=null;del(e.id)}else{delArm=e.id;render()}};
+    r.append(m,v,b);r.onclick=()=>{delArm=null;edit(e)};L.append(r);
+  });
+}
+
+function shareOf(e){const v=ntd(e),s=[0,0];(e.split||[]).forEach(i=>{s[i]=e.custom?(e.cur==='KRW'?e.custom[i]*S.rate:e.custom[i]):v/e.split.length});return s}
+async function exportXlsx(){
+  const N=S.names,X=window.XLSX,out=$('expN');
+  if(!X){out.textContent='匯出元件載入失敗，請重新整理';return}
+  const rows=[...items].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+  const md=e=>(e.custom||(e.split.length===1&&e.split[0]!==e.payer))?'自訂':e.split.length===1?'自付':'平分';
+  const det=[['日期','付款方式','類別','名稱','幣別','金額(原幣)','金額(NTD)','付款人','分攤方式',N[0]+' 分攤(NTD)',N[1]+' 分攤(NTD)']];
+  const owed=[0,0],paid=[0,0],cat={};CATS.forEach(c=>cat[c]=[0,0]);
+  rows.forEach(e=>{const v=ntd(e),s=shareOf(e);paid[e.payer]+=v;owed[0]+=s[0];owed[1]+=s[1];const c=cat[e.cat]||(cat[e.cat]=[0,0]);c[0]+=s[0];c[1]+=s[1];
+    det.push([e.date,e.met,e.cat,e.name,e.cur,e.amt,r2(v),N[e.payer],md(e),r2(s[0]),r2(s[1])])});
+  const sum=[['匯率 (1 KRW = NTD)',S.rate],[],['',N[0],N[1]],['應付金額',r2(owed[0]),r2(owed[1])],['已付金額',r2(paid[0]),r2(paid[1])],['應收/(應付)',r2(paid[0]-owed[0]),r2(paid[1]-owed[1])]];
+  const cs=[['類別',N[0],N[1]]];Object.keys(cat).forEach(c=>cs.push([c,r2(cat[c][0]),r2(cat[c][1])]));
+  const dg=cat['代購']||[0,0];cs.push(['合計',r2(owed[0]),r2(owed[1])],['扣除代購',r2(owed[0]-dg[0]),r2(owed[1]-dg[1])]);
+  const wb=X.utils.book_new();
+  [['明細',det,[12,10,8,22,6,12,12,8,10,14,14]],['結算',sum,[20,12,12]],['類別統計',cs,[14,12,12]]].forEach(([n,a,w])=>{const ws=X.utils.aoa_to_sheet(a);ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,n)});
+  const buf=X.write(wb,{bookType:'xlsx',type:'array'}),fn='旅行記帳_'+today()+'.xlsx';
+  try{
+    if(typeof claude==='undefined'){const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=u;a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);out.textContent='已匯出 '+fn;return}
+    const dl=await claude.use('downloads');
+    if(!dl)throw {code:'unavailable'};
+    await dl.save({filename:fn,data:buf});out.textContent='已匯出 '+fn;
+  }catch(err){
+    if(err&&(err.code==='unavailable'||err.code==='host_unavailable')){
+      try{await navigator.clipboard.writeText(det.map(r=>r.join('\t')).join('\n'));out.textContent='此環境無法下載檔案，明細已複製，可貼到 Excel 或 Google 試算表'}catch(e2){out.textContent='此環境無法下載，請改用瀏覽器或電腦開啟'}
+    }else out.textContent='未儲存';
+  }
+}
+$('exp').onclick=exportXlsx;
+$('fab').onclick=()=>{if(editing)reset();$('ft').scrollIntoView({behavior:'smooth'});setTimeout(()=>$('name').focus(),400)};
+buildForm();syncSettings();reset();render();
+(async()=>{
+  try{db=await claude.use('db')}catch(e){db=null}
+  if(!db){local=true;try{const d=JSON.parse(localStorage.getItem('ledgerData')||'null');if(d){items=d.items||[];S={...S,...d.S}}}catch(e){}$('st').textContent='本機模式（資料存在此瀏覽器）';syncSettings();render();return}
+  $('st').textContent='已同步';
+  let first=true;
+  db.collection('expenses').onSnapshot(q=>{
+    items=q.docs.map(d=>({id:d.id,...d.data()}));render();$('st').textContent='● 即時同步 '+new Date().toTimeString().slice(0,5);
+  },()=>{$('st').textContent='同步中斷'});
+  db.doc('settings/trip').onSnapshot(s=>{
+    if(s.exists){const d=s.data();S={rate:d.rate||S.rate,names:d.names||S.names};syncSettings();render()}
+  },()=>{});
+})();
+</script>
+</body>
+</html>
