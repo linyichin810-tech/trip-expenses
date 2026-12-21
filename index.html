@@ -57,11 +57,12 @@ input,select{font-size:16px;min-height:42px}button{min-height:40px}body{-webkit-
 <div><label>名稱</label><input id="name" placeholder="例：老宅邸 定金"></div>
 </div>
 <div class="row" style="margin-top:8px">
-<div><label>金額</label><input id="amt" type="number" inputmode="decimal"></div>
-<div><label>幣別</label><select id="cur"><option>NTD</option><option>KRW</option></select></div>
+<div id="wAmt"><label>金額</label><input id="amt" type="number" inputmode="decimal"></div>
+<div id="wCur"><label>幣別</label><select id="cur"><option>NTD</option><option>KRW</option></select></div>
 <div><label>類別</label><select id="cat"></select></div>
 <div><label>付款方式</label><select id="met"><option>信用卡</option><option>現金</option><option>其他</option></select></div>
 </div>
+<div class="row" id="ccRow" style="margin-top:8px"><div><label>當地貨幣金額（KRW，可不填）</label><input id="krw" type="number" inputmode="decimal"></div><div><label>刷卡台幣金額（NTD）</label><input id="twd" type="number" inputmode="decimal"></div></div>
 <div class="row" style="margin-top:8px">
 <div><label>付款人</label><select id="payer"></select></div>
 <div><label>分攤方式</label><select id="mode"><option value="self">自付</option><option value="eq">平分</option><option value="cu">自訂</option></select></div>
@@ -81,7 +82,7 @@ input,select{font-size:16px;min-height:42px}button{min-height:40px}body{-webkit-
 </div>
 
 <div class="card">
-<h2>明細 <span class="note">（點一筆可編輯）</span></h2>
+<h2>明細 <span class="note">（可按「編輯」修改金額）</span></h2>
 <div id="list"></div>
 <p class="note" id="empty">還沒有任何花費</p>
 </div>
@@ -108,7 +109,8 @@ function persist(){if(!local)return;try{localStorage.setItem('ledgerData',JSON.s
 let S={rate:0.023,names:['瑾','馥']},items=[],editing=null,db=null,delArm=null;
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
-const ntd=e=>e.cur==='KRW'?e.amt*S.rate:e.amt;
+const ntd=e=>e.twd!=null?e.twd:(e.cur==='KRW'?e.amt*S.rate:e.amt);
+const cf=e=>(e.twd==null&&e.cur==='KRW')?S.rate:1;
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
 function buildForm(){
@@ -122,18 +124,20 @@ function buildCu(){
   S.names.forEach((n,i)=>{const d=document.createElement('div');const l=document.createElement('label');l.textContent=n+' 分攤金額';const x=document.createElement('input');x.type='number';x.inputMode='decimal';x.dataset.i=i;x.value=was[i]||'';x.oninput=cuNote;d.append(l,x);box.append(d)});
 }
 const r2=n=>Math.round(n*100)/100;
+function curT(){return $('met').value==='信用卡'?{a:parseFloat($('twd').value)||0,c:'NTD'}:{a:parseFloat($('amt').value)||0,c:$('cur').value}}
+function setMet(){const cc=$('met').value==='信用卡';$('wAmt').style.display=cc?'none':'';$('wCur').style.display=cc?'none':'';$('ccRow').style.display=cc?'':'none';cuNote()}
 function cuNote(){
-  const amt=parseFloat($('amt').value)||0;
+  const T=curT(),amt=T.a;
   const sum=[...$('cu').querySelectorAll('input')].reduce((a,x)=>a+(parseFloat(x.value)||0),0);
   const diff=r2(amt-sum),n=$('cuNote'),m=$('mode').value;
-  if(m!=='cu'){n.style.color='var(--mute)';n.textContent=!(amt>0)?'':m==='self'?S.names[+$('payer').value]+' 全額負擔 '+r2(amt)+' '+$('cur').value:'每人 '+r2(amt/2)+' '+$('cur').value;return}
+  if(m!=='cu'){n.style.color='var(--mute)';n.textContent=!(amt>0)?'':m==='self'?S.names[+$('payer').value]+' 全額負擔 '+r2(amt)+' '+T.c:'每人 '+r2(amt/2)+' '+T.c;return}
   if(Math.abs(diff)<0.005){n.textContent='合計吻合 ✓';n.style.color='var(--ok)'}
-  else{n.textContent='已分配 '+r2(sum)+'，'+(diff>0?'尚差 ':'超出 ')+Math.abs(diff)+' '+$('cur').value;n.style.color='var(--bad)'}
+  else{n.textContent='已分配 '+r2(sum)+'，'+(diff>0?'尚差 ':'超出 ')+Math.abs(diff)+' '+T.c;n.style.color='var(--bad)'}
 }
 function setMode(){
   const c=$('mode').value==='cu';
   $('cu').style.display=c?'':'none';
-  if(c){const xs=[...$('cu').querySelectorAll('input')];const a=parseFloat($('amt').value)||0;if(a>0&&xs.every(x=>!x.value))xs.forEach(x=>x.value=r2(a/xs.length))}
+  if(c){const xs=[...$('cu').querySelectorAll('input')];const a=curT().a;if(a>0&&xs.every(x=>!x.value))xs.forEach(x=>x.value=r2(a/xs.length))}
   cuNote();
 }
 $('mode').onchange=setMode;
@@ -141,7 +145,7 @@ let P={cur:'NTD',cat:'',met:'信用卡',payer:'0',mode:'eq'};
 try{Object.assign(P,JSON.parse(localStorage.getItem('ledgerPrefs')||'{}'))}catch(e){}
 const PK=['cur','cat','met','payer','mode'];
 function applyP(){PK.forEach(k=>{if(P[k])$(k).value=P[k]})}
-PK.forEach(k=>$(k).addEventListener('change',()=>{if(editing)return;P[k]=$(k).value;try{localStorage.setItem('ledgerPrefs',JSON.stringify(P))}catch(e){}}));$('amt').addEventListener('input',cuNote);$('cur').addEventListener('change',cuNote);$('payer').addEventListener('change',cuNote);
+PK.forEach(k=>$(k).addEventListener('change',()=>{if(editing)return;P[k]=$(k).value;try{localStorage.setItem('ledgerPrefs',JSON.stringify(P))}catch(e){}}));$('amt').addEventListener('input',cuNote);$('cur').addEventListener('change',cuNote);$('payer').addEventListener('change',cuNote);$('twd').addEventListener('input',cuNote);$('met').addEventListener('change',setMet);
 function syncSettings(){
   if(document.activeElement!==$('rate'))$('rate').value=S.rate;
   [0,1].forEach(i=>{if(document.activeElement!==$('n'+i))$('n'+i).value=S.names[i]});
@@ -156,34 +160,37 @@ function saveSettings(){
 ['rate','n0','n1'].forEach(id=>$(id).addEventListener('change',saveSettings));
 
 function reset(){
-  editing=null;$('date').value=lastDate||today();$('name').value='';$('amt').value='';
+  editing=null;$('date').value=lastDate||today();$('name').value='';$('amt').value='';$('krw').value='';$('twd').value='';
   $('ft').textContent='新增花費';$('save').textContent='新增';$('cancel').style.display='none';
-  applyP();$('cu').querySelectorAll('input').forEach(x=>x.value='');setMode();
+  applyP();$('cu').querySelectorAll('input').forEach(x=>x.value='');setMet();setMode();
 }
 function edit(e){
-  editing=e.id;$('date').value=e.date;$('name').value=e.name;$('amt').value=e.amt;$('cur').value=e.cur;
+  editing=e.id;$('date').value=e.date;$('name').value=e.name;$('amt').value=e.amt;$('cur').value=e.cur;$('krw').value=e.cur==='KRW'?e.amt:'';$('twd').value=e.met==='信用卡'?(e.twd!=null?e.twd:r2(ntd(e))):'';
   $('cat').value=e.cat;$('met').value=e.met;$('payer').value=e.payer;
   const sp=e.split||[];let cu=e.custom;
-  if(!cu&&sp.length===1&&sp[0]!==e.payer){cu=[0,0];cu[sp[0]]=e.amt}
+  if(!cu&&sp.length===1&&sp[0]!==e.payer){cu=[0,0];cu[sp[0]]=e.twd!=null?e.twd:e.amt}
   $('mode').value=cu?'cu':(sp.length===1?'self':'eq');
-  $('cu').querySelectorAll('input').forEach(x=>x.value=cu?cu[+x.dataset.i]:'');setMode();
+  $('cu').querySelectorAll('input').forEach(x=>x.value=cu?cu[+x.dataset.i]:'');setMet();setMode();
   $('ft').textContent='編輯花費';$('save').textContent='儲存';$('cancel').style.display='';
   $('ft').scrollIntoView({behavior:'smooth'});
 }
 $('cancel').onclick=reset;
 $('save').onclick=()=>{
-  const amt=parseFloat($('amt').value);
-  if(!(amt>0)){$('amt').focus();return}
+  const cc=$('met').value==='信用卡';
+  let amt,cur,twd=null;
+  if(cc){const k=parseFloat($('krw').value)||0;twd=parseFloat($('twd').value);if(!(twd>0)){$('twd').focus();return}if(k>0){amt=k;cur='KRW'}else{amt=twd;cur='NTD'}}
+  else{amt=parseFloat($('amt').value);cur=$('cur').value;if(!(amt>0)){$('amt').focus();return}}
+  const tot=cc?twd:amt;
   let custom=null,split;
   if($('mode').value==='cu'){
     const v=[...$('cu').querySelectorAll('input')].map(x=>Math.max(0,parseFloat(x.value)||0));
-    if(Math.abs(v.reduce((a,b)=>a+b,0)-amt)>0.005){$('cuNote').scrollIntoView({block:'center'});return}
+    if(Math.abs(v.reduce((a,b)=>a+b,0)-tot)>0.005){$('cuNote').scrollIntoView({block:'center'});return}
     custom=v;split=v.map((x,i)=>i).filter(i=>v[i]>0);
   }else if($('mode').value==='self'){split=[+$('payer').value]}
   else{split=[0,1]}
   const id=editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const old=items.find(x=>x.id===id);
-  const e={date:$('date').value||today(),name:$('name').value.trim()||$('cat').value,amt,cur:$('cur').value,cat:$('cat').value,met:$('met').value,payer:+$('payer').value,split,...(custom?{custom}:{}),ts:old?old.ts:Date.now()};
+  const e={date:$('date').value||today(),name:$('name').value.trim()||$('cat').value,amt,cur,...(cc?{twd}:{}),cat:$('cat').value,met:$('met').value,payer:+$('payer').value,split,...(custom?{custom}:{}),ts:old?old.ts:Date.now()};
   if(!editing)lastDate=e.date;put(id,e);reset();
 };
 function put(id,e){
@@ -201,7 +208,7 @@ function render(){
   const owed=[0,0],paid=[0,0],cat={};CATS.forEach(c=>cat[c]=[0,0]);
   items.forEach(e=>{
     const v=ntd(e);paid[e.payer]+=v;
-    (e.split||[]).forEach(i=>{const sh=e.custom?(e.cur==='KRW'?e.custom[i]*S.rate:e.custom[i]):v/e.split.length;owed[i]+=sh;(cat[e.cat]||(cat[e.cat]=[0,0]))[i]+=sh});
+    (e.split||[]).forEach(i=>{const sh=e.custom?e.custom[i]*cf(e):v/e.split.length;owed[i]+=sh;(cat[e.cat]||(cat[e.cat]=[0,0]))[i]+=sh});
   });
   const bal=[paid[0]-owed[0],paid[1]-owed[1]];
   $('sum').innerHTML='';
@@ -236,15 +243,16 @@ function render(){
     s1.textContent=e.cat+'・'+e.met+'・'+S.names[e.payer]+' 付・分攤 '+(e.custom?e.split.map(i=>S.names[i]+' '+fmt(e.custom[i])).join('、'):(e.split||[]).map(i=>S.names[i]).join('、'));
     m.append(t1,s1);
     const v=document.createElement('div');v.className='v';
-    v.textContent=e.cur==='KRW'?fmt(e.amt)+' KRW':'NT$ '+fmt(e.amt);
-    if(e.cur==='KRW'){const k=document.createElement('div');k.className='s';k.textContent='≈ NT$ '+fmt(ntd(e));v.append(k)}
+    v.textContent=(e.twd==null&&e.cur==='KRW'?'≈ NT$ ':'NT$ ')+fmt(ntd(e));
+    if(e.cur==='KRW'){const k=document.createElement('div');k.className='s';k.textContent=fmt(e.amt)+' KRW';v.append(k)}
     const b=document.createElement('button');b.className='del';b.textContent=delArm===e.id?'確定刪除?':'✕';
     b.onclick=ev=>{ev.stopPropagation();if(delArm===e.id){delArm=null;del(e.id)}else{delArm=e.id;render()}};
-    r.append(m,v,b);r.onclick=()=>{delArm=null;edit(e)};L.append(r);
+    const eb=document.createElement('button');eb.className='del';eb.style.color='var(--a)';eb.textContent='編輯';eb.onclick=ev=>{ev.stopPropagation();delArm=null;edit(e)};
+    r.append(m,v,eb,b);r.onclick=()=>{delArm=null;edit(e)};L.append(r);
   });
 }
 
-function shareOf(e){const v=ntd(e),s=[0,0];(e.split||[]).forEach(i=>{s[i]=e.custom?(e.cur==='KRW'?e.custom[i]*S.rate:e.custom[i]):v/e.split.length});return s}
+function shareOf(e){const v=ntd(e),s=[0,0];(e.split||[]).forEach(i=>{s[i]=e.custom?e.custom[i]*cf(e):v/e.split.length});return s}
 async function exportXlsx(share){
   const N=S.names,X=window.XLSX,out=$('expN');
   if(!X){out.textContent='匯出元件載入失敗，請重新整理';return}
